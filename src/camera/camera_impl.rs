@@ -12,7 +12,7 @@
 //! These are called by the public wrappers in `lh::proj`, `rh::proj`,
 //! `lh::view`, and `rh::view` and should not be used directly.
 
-use crate::{Affine3, Affine3A, Mat3, Mat3A, Mat4, Quat, Vec3, Vec3A, Vec4, f32::math};
+use crate::{Affine3, Affine3A, Mat3, Mat3A, Mat4, Quat, Vec2, Vec3, Vec3A, Vec4, f32::math};
 
 /// Computes an orthonormal view basis from eye, direction, and up.
 #[inline(always)]
@@ -349,4 +349,80 @@ pub(crate) fn frustum<const RH: bool, const ZO: bool, const YFLIP: bool>(
         Vec4::new(zx, zy, zz, zw),
         Vec4::new(0.0, 0.0, tz, 0.0),
     )
+}
+
+/// Converts screen-space pixel coordinates to Normalized Device Coordinates (NDC).
+///
+/// `viewport` is `(x, y, width, height)` in pixels.
+/// Set `YFLIP` to `true` when NDC Y points down (Vulkan), `false` when Y points up
+/// (OpenGL, DirectX).
+#[inline]
+#[must_use]
+pub(crate) fn screen_to_ndc<const YFLIP: bool>(
+    screen_x: f32,
+    screen_y: f32,
+    viewport_x: f32,
+    viewport_y: f32,
+    viewport_width: f32,
+    viewport_height: f32,
+) -> Vec2 {
+    let ndc_x = (2.0 * (screen_x - viewport_x)) / viewport_width - 1.0;
+    let ndc_y = if YFLIP {
+        (2.0 * (screen_y - viewport_y)) / viewport_height - 1.0
+    } else {
+        1.0 - (2.0 * (screen_y - viewport_y)) / viewport_height
+    };
+    Vec2::new(ndc_x, ndc_y)
+}
+
+/// Unprojects an NDC point to a world-space point via the inverse view-projection
+/// matrix.
+///
+/// Returns `None` when the resulting `w` component is zero (degenerate transform).
+#[inline]
+#[must_use]
+pub(crate) fn ndc_to_world(ndc: Vec3, inv_view_proj: &Mat4) -> Option<Vec3> {
+    let clip = Vec4::new(ndc.x, ndc.y, ndc.z, 1.0);
+    let world = *inv_view_proj * clip;
+    if world.w.abs() < f32::EPSILON {
+        return None;
+    }
+    Some(Vec3::new(world.x, world.y, world.z) / world.w)
+}
+
+/// Converts screen-space pixel coordinates to a world-space ray.
+///
+/// All parameters are captured atomically so that viewport, camera matrices,
+/// and convention flags are guaranteed consistent within a single call.
+/// A failed inverse (singular matrix) returns `None` and leaves no stale
+/// cached state.
+///
+/// Returns `(origin, direction)` or `None` if the view-projection matrix is
+/// non-invertible.
+#[inline]
+#[must_use]
+pub(crate) fn screen_to_world_ray<const ZO: bool, const YFLIP: bool>(
+    screen_pos: Vec2,
+    viewport: Vec4,
+    view: &Mat4,
+    proj: &Mat4,
+) -> Option<(Vec3, Vec3)> {
+    let view_proj = *proj * *view;
+    let inv_view_proj = view_proj.try_inverse()?;
+
+    let ndc = screen_to_ndc::<YFLIP>(
+        screen_pos.x,
+        screen_pos.y,
+        viewport.x,
+        viewport.y,
+        viewport.z,
+        viewport.w,
+    );
+
+    let near_z = if ZO { 0.0 } else { -1.0 };
+    let near_world = ndc_to_world(Vec3::new(ndc.x, ndc.y, near_z), &inv_view_proj)?;
+    let far_world = ndc_to_world(Vec3::new(ndc.x, ndc.y, 1.0), &inv_view_proj)?;
+
+    let dir = (far_world - near_world).normalize();
+    Some((near_world, dir))
 }

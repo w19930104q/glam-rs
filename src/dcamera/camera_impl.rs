@@ -12,7 +12,7 @@
 //! These are called by the public wrappers in `lh::proj`, `rh::proj`,
 //! `lh::view`, and `rh::view` and should not be used directly.
 
-use crate::{DAffine3, DMat3, DMat4, DQuat, DVec3, DVec4, f64::math};
+use crate::{DAffine3, DMat3, DMat4, DQuat, DVec2, DVec3, DVec4, f64::math};
 
 /// Computes an orthonormal view basis from eye, direction, and up.
 #[inline(always)]
@@ -320,4 +320,58 @@ pub(crate) fn frustum<const RH: bool, const ZO: bool, const YFLIP: bool>(
         DVec4::new(zx, zy, zz, zw),
         DVec4::new(0.0, 0.0, tz, 0.0),
     )
+}
+
+/// Converts screen-space pixel coordinates to Normalized Device Coordinates (NDC).
+#[inline]
+#[must_use]
+pub(crate) fn screen_to_ndc<const YFLIP: bool>(
+    screen_x: f64,
+    screen_y: f64,
+    viewport_x: f64,
+    viewport_y: f64,
+    viewport_width: f64,
+    viewport_height: f64,
+) -> DVec2 {
+    let ndc_x = (2.0 * (screen_x - viewport_x)) / viewport_width - 1.0;
+    let ndc_y = if YFLIP {
+        (2.0 * (screen_y - viewport_y)) / viewport_height - 1.0
+    } else {
+        1.0 - (2.0 * (screen_y - viewport_y)) / viewport_height
+    };
+    DVec2::new(ndc_x, ndc_y)
+}
+
+/// Unprojects an NDC point to a world-space point.
+#[inline]
+#[must_use]
+pub(crate) fn ndc_to_world(ndc: DVec3, inv_view_proj: &DMat4) -> Option<DVec3> {
+    let clip = DVec4::new(ndc.x, ndc.y, ndc.z, 1.0);
+    let world = *inv_view_proj * clip;
+    if world.w.abs() < f64::EPSILON {
+        return None;
+    }
+    Some(DVec3::new(world.x, world.y, world.z) / world.w)
+}
+
+/// Converts screen-space pixel coordinates to a world-space ray.
+#[inline]
+#[must_use]
+pub(crate) fn screen_to_world_ray<const ZO: bool, const YFLIP: bool>(
+    screen_pos: DVec2,
+    viewport: DVec4,
+    view: &DMat4,
+    proj: &DMat4,
+) -> Option<(DVec3, DVec3)> {
+    let view_proj = *proj * *view;
+    let inv_view_proj = view_proj.try_inverse()?;
+    let ndc = screen_to_ndc::<YFLIP>(
+        screen_pos.x, screen_pos.y,
+        viewport.x, viewport.y, viewport.z, viewport.w,
+    );
+    let near_z = if ZO { 0.0 } else { -1.0 };
+    let near_world = ndc_to_world(DVec3::new(ndc.x, ndc.y, near_z), &inv_view_proj)?;
+    let far_world = ndc_to_world(DVec3::new(ndc.x, ndc.y, 1.0), &inv_view_proj)?;
+    let dir = (far_world - near_world).normalize();
+    Some((near_world, dir))
 }

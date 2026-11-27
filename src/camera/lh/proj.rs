@@ -16,7 +16,7 @@ pub mod opengl {
     //!
     //! Expects a left-handed Y-up view space input.
 
-    use crate::{Mat4, camera::camera_impl};
+    use crate::{Mat4, Vec2, Vec3, Vec4, camera::camera_impl};
 
     /// Creates a perspective projection matrix for use with OpenGL.
     ///
@@ -67,6 +67,30 @@ pub mod opengl {
     pub fn frustum(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
         camera_impl::frustum::<false, false, false>(left, right, bottom, top, near, far)
     }
+    /// Converts screen-space pixel coordinates to a world-space ray.
+    ///
+    /// `screen_pos` is in pixels relative to the window origin.
+    /// `viewport` is `(x, y, width, height)` in pixels.
+    /// `view` is the camera view matrix, `proj` is the projection matrix
+    /// (both as built by this module).
+    ///
+    /// All parameters are captured atomically — viewport, camera matrices,
+    /// and NDC convention are guaranteed consistent within this call.
+    /// Returns `None` when the view-projection matrix is non-invertible,
+    /// leaving no stale cached state.
+    #[inline]
+    #[must_use]
+    pub fn screen_to_world_ray(
+        screen_pos: Vec2,
+        viewport: Vec4,
+        view: &Mat4,
+        proj: &Mat4,
+    ) -> Option<(Vec3, Vec3)> {
+        camera::camera_impl::screen_to_world_ray::<false, false>(
+            screen_pos, viewport, view, proj,
+        )
+    }
+
 }
 
 pub mod vulkan {
@@ -76,7 +100,7 @@ pub mod vulkan {
     //!
     //! Includes standard, infinite-far, and reverse-depth variants.
 
-    use crate::{Mat4, camera::camera_impl};
+    use crate::{Mat4, Vec2, Vec3, Vec4, camera::camera_impl};
 
     /// Creates a perspective projection matrix for use with Vulkan.
     ///
@@ -167,6 +191,30 @@ pub mod vulkan {
     pub fn frustum(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
         camera_impl::frustum::<false, true, true>(left, right, bottom, top, near, far)
     }
+    /// Converts screen-space pixel coordinates to a world-space ray.
+    ///
+    /// `screen_pos` is in pixels relative to the window origin.
+    /// `viewport` is `(x, y, width, height)` in pixels.
+    /// `view` is the camera view matrix, `proj` is the projection matrix
+    /// (both as built by this module).
+    ///
+    /// All parameters are captured atomically — viewport, camera matrices,
+    /// and NDC convention are guaranteed consistent within this call.
+    /// Returns `None` when the view-projection matrix is non-invertible,
+    /// leaving no stale cached state.
+    #[inline]
+    #[must_use]
+    pub fn screen_to_world_ray(
+        screen_pos: Vec2,
+        viewport: Vec4,
+        view: &Mat4,
+        proj: &Mat4,
+    ) -> Option<(Vec3, Vec3)> {
+        camera::camera_impl::screen_to_world_ray::<true, true>(
+            screen_pos, viewport, view, proj,
+        )
+    }
+
 }
 
 #[doc(alias = "webgpu")]
@@ -177,7 +225,7 @@ pub mod directx {
     //!
     //! Includes standard, infinite-far, and reverse-depth variants.
 
-    use crate::{Mat4, camera::camera_impl};
+    use crate::{Mat4, Vec2, Vec3, Vec4, camera::camera_impl};
 
     /// Creates a perspective projection matrix for use with DirectX and WebGPU.
     ///
@@ -268,4 +316,28 @@ pub mod directx {
     pub fn frustum(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
         camera_impl::frustum::<false, true, false>(left, right, bottom, top, near, far)
     }
+    /// Converts screen-space pixel coordinates to a world-space ray.
+    ///
+    /// `screen_pos` is in pixels relative to the window origin.
+    /// `viewport` is `(x, y, width, height)` in pixels.
+    /// `view` is the camera view matrix, `proj` is the projection matrix
+    /// (both as built by this module).
+    ///
+    /// All parameters are captured atomically — viewport, camera matrices,
+    /// and NDC convention are guaranteed consistent within this call.
+    /// Returns `None` when the view-projection matrix is non-invertible,
+    /// leaving no stale cached state.
+    #[inline]
+    #[must_use]
+    pub fn screen_to_world_ray(
+        screen_pos: Vec2,
+        viewport: Vec4,
+        view: &Mat4,
+        proj: &Mat4,
+    ) -> Option<(Vec3, Vec3)> {
+        camera::camera_impl::screen_to_world_ray::<true, false>(
+            screen_pos, viewport, view, proj,
+        )
+    }
+
 }
