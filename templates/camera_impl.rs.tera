@@ -49,7 +49,20 @@ fn look_to_axes4<const RH: bool>(eye: {{ vec3_t }}, dir: {{ vec3_t }}, up: {{ ve
     glam_assert!(dir.is_normalized());
     glam_assert!(up.is_normalized());
     let f = if RH { dir } else { -dir };
-    let s = f.cross(up).normalize();
+    let s_cross = f.cross(up);
+    // Reject near-degenerate views where direction and up are effectively
+    // parallel.  Using the squared length avoids a sqrt and catches
+    // subnormal / underflow values that differ between scalar and SIMD
+    // backends.
+    if s_cross.length_squared() <= {{ scalar_t }}::EPSILON {
+        glam_assert!(
+            false,
+            "view direction and up are parallel (cross product squared length {} <= EPSILON)",
+            s_cross.length_squared()
+        );
+        return [{{ vec3_t }}::NAN; 4];
+    }
+    let s = s_cross.normalize();
     let u = s.cross(f);
     [
         {{ vec3_t }}::new(s.x, u.x, -f.x),
@@ -67,7 +80,16 @@ fn look_to_axes3<const RH: bool>(dir: {{ vec3_t }}, up: {{ vec3_t }}) -> [{{ vec
     glam_assert!(dir.is_normalized());
     glam_assert!(up.is_normalized());
     let f = if RH { dir } else { -dir };
-    let s = f.cross(up).normalize();
+    let s_cross = f.cross(up);
+    if s_cross.length_squared() <= {{ scalar_t }}::EPSILON {
+        glam_assert!(
+            false,
+            "view direction and up are parallel (cross product squared length {} <= EPSILON)",
+            s_cross.length_squared()
+        );
+        return [{{ vec3_t }}::NAN; 3];
+    }
+    let s = s_cross.normalize();
     let u = s.cross(f);
     [
         {{ vec3_t }}::new(s.x, u.x, -f.x),
