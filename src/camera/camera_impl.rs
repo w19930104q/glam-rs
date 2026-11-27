@@ -1,6 +1,7 @@
 // Generated from camera_impl.rs.tera template. Edit the template, not the generated file.
 
-//! Internal primitives for building view and projection matrices.
+//! Internal primitives for building view and projection matrices, plus
+//! inverse projection, unproject, and screen-space conversion.
 //!
 //! Each function is parameterized over const generics that select the
 //! coordinate system convention:
@@ -9,10 +10,25 @@
 //! * `ZO` - NDC Z maps to `[0, 1]` (`true`) vs `[-1, 1]` (`false`)
 //! * `YFLIP` - NDC Y points down (`true`) vs up (`false`)
 //!
+//! ## Shared conventions
+//!
+//! All projection and inverse-projection functions share the same
+//! conventions so that perspective and orthographic projections are
+//! consistent and verifiable:
+//!
+//! * **Near/far planes**: `near` and `far` are always positive distances
+//!   along the view direction. In LH view space forward is +Z, in RH it is -Z.
+//! * **Depth range**: controlled by `ZO`. `[-1,1]` for OpenGL, `[0,1]` for
+//!   Vulkan/DirectX. Perspective and orthographic use the same mapping.
+//! * **Y direction**: controlled by `YFLIP`. When true, NDC Y points down
+//!   (Vulkan). Screen-space Y (viewport) is always top-left origin, Y-down.
+//! * **Inverse pair**: `project(proj, v)` and `unproject(proj, ndc)` are
+//!   exact inverses for all points between the near and far planes.
+//!
 //! These are called by the public wrappers in `lh::proj`, `rh::proj`,
 //! `lh::view`, and `rh::view` and should not be used directly.
 
-use crate::{Affine3, Affine3A, Mat3, Mat3A, Mat4, Quat, Vec3, Vec3A, Vec4, f32::math};
+use crate::{Affine3, Affine3A, Mat3, Mat3A, Mat4, Quat, Vec2, Vec3, Vec3A, Vec4, f32::math};
 
 /// Computes an orthonormal view basis from eye, direction, and up.
 #[inline(always)]
@@ -264,22 +280,17 @@ pub(crate) fn orthographic<const RH: bool, const ZO: bool, const YFLIP: bool>(
     } else {
         height_inv + height_inv
     };
-    let zz = match (RH, ZO) {
-        (true, true) => -depth_inv,
-        (false, true) => depth_inv,
-        (true, false) => -2.0 * depth_inv,
-        (false, false) => 2.0 * depth_inv,
+    let (zz, tz) = match (RH, ZO) {
+        (true, true) => (-depth_inv, -near * depth_inv),
+        (false, true) => (depth_inv, -near * depth_inv),
+        (true, false) => (-2.0 * depth_inv, -(far + near) * depth_inv),
+        (false, false) => (2.0 * depth_inv, -(far + near) * depth_inv),
     };
     let tx = -(left + right) * width_inv;
     let ty = if YFLIP {
         (top + bottom) * height_inv
     } else {
         -(top + bottom) * height_inv
-    };
-    let tz = if ZO {
-        -near * depth_inv
-    } else {
-        -(far + near) * depth_inv
     };
     Mat4::from_cols(
         Vec4::new(xx, 0.0, 0.0, 0.0),
@@ -349,4 +360,225 @@ pub(crate) fn frustum<const RH: bool, const ZO: bool, const YFLIP: bool>(
         Vec4::new(zx, zy, zz, zw),
         Vec4::new(0.0, 0.0, tz, 0.0),
     )
+}
+
+/// Analytical inverse of [`perspective`].
+///
+/// Given the same FOV, aspect, near, far parameters, this returns the matrix
+/// that maps NDC coordinates back to view space.
+#[inline]
+#[must_use]
+#[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+pub(crate) fn perspective_inverse<const RH: bool, const ZO: bool, const YFLIP: bool>(
+    vertical_fov: f32,
+    aspect_ratio: f32,
+    near: f32,
+    far: f32,
+) -> Mat4 {
+    glam_assert!(vertical_fov > 0.0 && vertical_fov < core::f32::consts::PI);
+    glam_assert!(aspect_ratio != 0.0);
+    glam_assert!(near > 0.0 && far > 0.0 && near != far);
+    let (sin_fov, cos_fov) = math::sin_cos(0.5 * vertical_fov);
+    let h = cos_fov / sin_fov;
+    let inv_xx = aspect_ratio / h;
+    let inv_yy = if YFLIP { -1.0 / h } else { 1.0 / h };
+    let z_range = far - near;
+
+    let (inv_zw, inv_tz, inv_zz) = match (ZO, RH) {
+        (true, false) => (z_range / (near * far), 1.0 / near, 0.0),
+        (false, false) => (
+            z_range / (2.0 * far * near),
+            (far + near) / (2.0 * far * near),
+            0.0,
+        ),
+        (true, true) => (-z_range / (near * far), -1.0 / near, 0.0),
+        (false, true) => (
+            -z_range / (2.0 * far * near),
+            -(far + near) / (2.0 * far * near),
+            0.0,
+        ),
+    };
+
+    Mat4::from_cols(
+        Vec4::new(inv_xx, 0.0, 0.0, 0.0),
+        Vec4::new(0.0, inv_yy, 0.0, 0.0),
+        Vec4::new(0.0, 0.0, inv_zz, inv_tz),
+        Vec4::new(0.0, 0.0, inv_zw, 0.0),
+    )
+}
+
+/// Unproject an NDC point back to view space using perspective projection parameters.
+///
+/// Computes the view-space point directly without building the full inverse matrix.
+#[inline]
+#[must_use]
+#[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+pub(crate) fn unproject_perspective<const RH: bool, const ZO: bool, const YFLIP: bool>(
+    vertical_fov: f32,
+    aspect_ratio: f32,
+    near: f32,
+    far: f32,
+    ndc: Vec3,
+) -> Vec3 {
+    glam_assert!(vertical_fov > 0.0 && vertical_fov < core::f32::consts::PI);
+    glam_assert!(aspect_ratio != 0.0);
+    glam_assert!(near > 0.0 && far > 0.0 && near != far);
+    let (sin_fov, cos_fov) = math::sin_cos(0.5 * vertical_fov);
+    let h = cos_fov / sin_fov;
+    let inv_xx = aspect_ratio / h;
+    let inv_yy = if YFLIP { -1.0 / h } else { 1.0 / h };
+    let z_range_inv = 1.0 / (far - near);
+
+    let (zz, tz, zw) = match (ZO, RH) {
+        (true, false) => (far * z_range_inv, -near * far * z_range_inv, 1.0),
+        (false, false) => (
+            (far + near) * z_range_inv,
+            -2.0 * far * near * z_range_inv,
+            1.0,
+        ),
+        (true, true) => (-far * z_range_inv, -near * far * z_range_inv, -1.0),
+        (false, true) => (
+            -(far + near) * z_range_inv,
+            -2.0 * far * near * z_range_inv,
+            -1.0,
+        ),
+    };
+
+    let denom = zw * ndc.z - zz;
+    let z_v = tz / denom;
+    let x_v = ndc.x * zw * z_v * inv_xx;
+    let y_v = ndc.y * zw * z_v * inv_yy;
+    Vec3::new(x_v, y_v, z_v)
+}
+
+/// Analytical inverse of [`orthographic`].
+#[inline]
+#[must_use]
+#[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+pub(crate) fn orthographic_inverse<const RH: bool, const ZO: bool, const YFLIP: bool>(
+    left: f32,
+    right: f32,
+    bottom: f32,
+    top: f32,
+    near: f32,
+    far: f32,
+) -> Mat4 {
+    glam_assert!(left != right && bottom != top);
+    glam_assert!(near != far);
+    let width_half = 0.5 * (right - left);
+    let height_half = 0.5 * (top - bottom);
+    let depth_range = far - near;
+    let inv_xx = width_half;
+    let inv_yy = if YFLIP { -height_half } else { height_half };
+    let (inv_zz, inv_tz) = match (RH, ZO) {
+        (true, true) => (-depth_range, -near),
+        (false, true) => (depth_range, near),
+        (true, false) => (-0.5 * depth_range, -0.5 * (far + near)),
+        (false, false) => (0.5 * depth_range, 0.5 * (far + near)),
+    };
+    let inv_tx = 0.5 * (left + right);
+    let inv_ty = if YFLIP {
+        0.5 * (top + bottom)
+    } else {
+        -0.5 * (top + bottom)
+    };
+
+    Mat4::from_cols(
+        Vec4::new(inv_xx, 0.0, 0.0, 0.0),
+        Vec4::new(0.0, inv_yy, 0.0, 0.0),
+        Vec4::new(0.0, 0.0, inv_zz, 0.0),
+        Vec4::new(inv_tx, inv_ty, inv_tz, 1.0),
+    )
+}
+
+/// Unproject an NDC point back to view space using orthographic projection parameters.
+#[inline]
+#[must_use]
+#[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+pub(crate) fn unproject_orthographic<const RH: bool, const ZO: bool, const YFLIP: bool>(
+    left: f32,
+    right: f32,
+    bottom: f32,
+    top: f32,
+    near: f32,
+    far: f32,
+    ndc: Vec3,
+) -> Vec3 {
+    glam_assert!(left != right && bottom != top);
+    glam_assert!(near != far);
+    let width_inv = 1.0 / (right - left);
+    let height_inv = 1.0 / (top - bottom);
+    let depth_inv = 1.0 / (far - near);
+    let xx = width_inv + width_inv;
+    let yy = if YFLIP {
+        -(height_inv + height_inv)
+    } else {
+        height_inv + height_inv
+    };
+    let (zz, tz) = match (RH, ZO) {
+        (true, true) => (-depth_inv, -near * depth_inv),
+        (false, true) => (depth_inv, -near * depth_inv),
+        (true, false) => (-2.0 * depth_inv, -(far + near) * depth_inv),
+        (false, false) => (2.0 * depth_inv, -(far + near) * depth_inv),
+    };
+    let tx = -(left + right) * width_inv;
+    let ty = if YFLIP {
+        (top + bottom) * height_inv
+    } else {
+        -(top + bottom) * height_inv
+    };
+    let x_v = (ndc.x - tx) / xx;
+    let y_v = (ndc.y - ty) / yy;
+    let z_v = (ndc.z - tz) / zz;
+    Vec3::new(x_v, y_v, z_v)
+}
+
+/// Convert an NDC point to viewport (pixel) coordinates.
+///
+/// The viewport origin is the top-left corner with Y pointing down.
+/// `viewport_pos` is the top-left corner in pixels; `viewport_size` is
+/// `(width, height)` in pixels.
+///
+/// When `y_flip` is true the input NDC Y is treated as Y-down (Vulkan);
+/// when false it is Y-up (OpenGL/DirectX). In both cases the output is
+/// screen Y-down.
+#[inline]
+#[must_use]
+pub(crate) fn ndc_to_viewport(
+    ndc: Vec3,
+    viewport_pos: Vec2,
+    viewport_size: Vec2,
+    y_flip: bool,
+) -> Vec3 {
+    let half_width = 0.5 * viewport_size.x;
+    let half_height = 0.5 * viewport_size.y;
+    let screen_x = viewport_pos.x + half_width * (ndc.x + 1.0);
+    let screen_y = if y_flip {
+        viewport_pos.y + half_height * (ndc.y + 1.0)
+    } else {
+        viewport_pos.y + half_height * (1.0 - ndc.y)
+    };
+    Vec3::new(screen_x, screen_y, ndc.z)
+}
+
+/// Convert viewport (pixel) coordinates back to NDC.
+///
+/// Inverse of [`ndc_to_viewport`]. The viewport origin is top-left, Y-down.
+#[inline]
+#[must_use]
+pub(crate) fn viewport_to_ndc(
+    screen: Vec3,
+    viewport_pos: Vec2,
+    viewport_size: Vec2,
+    y_flip: bool,
+) -> Vec3 {
+    let half_width = 0.5 * viewport_size.x;
+    let half_height = 0.5 * viewport_size.y;
+    let ndc_x = (screen.x - viewport_pos.x) / half_width - 1.0;
+    let ndc_y = if y_flip {
+        (screen.y - viewport_pos.y) / half_height - 1.0
+    } else {
+        1.0 - (screen.y - viewport_pos.y) / half_height
+    };
+    Vec3::new(ndc_x, ndc_y, screen.z)
 }

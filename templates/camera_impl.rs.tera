@@ -1,6 +1,7 @@
 // Generated from {{template_path}} template. Edit the template, not the generated file.
 
-//! Internal primitives for building view and projection matrices.
+//! Internal primitives for building view and projection matrices, plus
+//! inverse projection, unproject, and screen-space conversion.
 //!
 //! Each function is parameterized over const generics that select the
 //! coordinate system convention:
@@ -8,6 +9,21 @@
 //! * `RH` - right-handed (`true`) vs left-handed (`false`) view space
 //! * `ZO` - NDC Z maps to `[0, 1]` (`true`) vs `[-1, 1]` (`false`)
 //! * `YFLIP` - NDC Y points down (`true`) vs up (`false`)
+//!
+//! ## Shared conventions
+//!
+//! All projection and inverse-projection functions share the same
+//! conventions so that perspective and orthographic projections are
+//! consistent and verifiable:
+//!
+//! * **Near/far planes**: `near` and `far` are always positive distances
+//!   along the view direction. In LH view space forward is +Z, in RH it is -Z.
+//! * **Depth range**: controlled by `ZO`. `[-1,1]` for OpenGL, `[0,1]` for
+//!   Vulkan/DirectX. Perspective and orthographic use the same mapping.
+//! * **Y direction**: controlled by `YFLIP`. When true, NDC Y points down
+//!   (Vulkan). Screen-space Y (viewport) is always top-left origin, Y-down.
+//! * **Inverse pair**: `project(proj, v)` and `unproject(proj, ndc)` are
+//!   exact inverses for all points between the near and far planes.
 //!
 //! These are called by the public wrappers in `lh::proj`, `rh::proj`,
 //! `lh::view`, and `rh::view` and should not be used directly.
@@ -293,15 +309,14 @@ pub(crate) fn orthographic<const RH: bool, const ZO: bool, const YFLIP: bool>(
     let depth_inv = 1.0 / (far - near);
     let xx = width_inv + width_inv;
     let yy = if YFLIP { -(height_inv + height_inv) } else { height_inv + height_inv };
-    let zz = match (RH, ZO) {
-        (true, true) => -depth_inv,
-        (false, true) => depth_inv,
-        (true, false) => -2.0 * depth_inv,
-        (false, false) => 2.0 * depth_inv,
+    let (zz, tz) = match (RH, ZO) {
+        (true, true) => (-depth_inv, -near * depth_inv),
+        (false, true) => (depth_inv, -near * depth_inv),
+        (true, false) => (-2.0 * depth_inv, -(far + near) * depth_inv),
+        (false, false) => (2.0 * depth_inv, -(far + near) * depth_inv),
     };
     let tx = -(left + right) * width_inv;
     let ty = if YFLIP { (top + bottom) * height_inv } else { -(top + bottom) * height_inv };
-    let tz = if ZO { -near * depth_inv } else { -(far + near) * depth_inv };
     {{ mat4_t }}::from_cols(
         {{ vec4_t }}::new(xx, 0.0, 0.0, 0.0),
         {{ vec4_t }}::new(0.0, yy, 0.0, 0.0),

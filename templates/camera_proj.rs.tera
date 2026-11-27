@@ -28,6 +28,8 @@ pub mod opengl {
 
     use crate::{
         {{ mat4_t }},
+        {{ vec2_t }},
+        {{ vec3_t }},
         {{ cam }}::camera_impl,
     };
 
@@ -93,6 +95,111 @@ pub mod opengl {
     pub fn frustum(left: {{ scalar_t }}, right: {{ scalar_t }}, bottom: {{ scalar_t }}, top: {{ scalar_t }}, near: {{ scalar_t }}, far: {{ scalar_t }}) -> {{ mat4_t }} {
         camera_impl::frustum::<{{ is_rh }}, false, false>(left, right, bottom, top, near, far)
     }
+    /// Analytical inverse of [`perspective`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn perspective_inverse(
+        vertical_fov: {{ scalar_t }},
+        aspect_ratio: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        camera_impl::perspective_inverse::<{{ is_rh }}, false, false>(
+            vertical_fov, aspect_ratio, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_perspective(
+        vertical_fov: {{ scalar_t }},
+        aspect_ratio: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+        ndc: {{ vec3_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::unproject_perspective::<{{ is_rh }}, false, false>(
+            vertical_fov, aspect_ratio, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`orthographic`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn orthographic_inverse(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        camera_impl::orthographic_inverse::<{{ is_rh }}, false, false>(
+            left, right, bottom, top, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space using orthographic projection.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_orthographic(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+        ndc: {{ vec3_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::unproject_orthographic::<{{ is_rh }}, false, false>(
+            left, right, bottom, top, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`frustum`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn frustum_inverse(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        let proj = camera_impl::frustum::<{{ is_rh }}, false, false>(
+            left, right, bottom, top, near, far,
+        );
+        proj.inverse()
+    }
+
+    /// Convert an NDC point to viewport (pixel) coordinates.
+    #[inline]
+    #[must_use]
+    pub fn ndc_to_viewport(
+        ndc: {{ vec3_t }},
+        viewport_pos: {{ vec2_t }},
+        viewport_size: {{ vec2_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::ndc_to_viewport(ndc, viewport_pos, viewport_size, false)
+    }
+
+    /// Convert viewport (pixel) coordinates back to NDC.
+    #[inline]
+    #[must_use]
+    pub fn viewport_to_ndc(
+        screen: {{ vec3_t }},
+        viewport_pos: {{ vec2_t }},
+        viewport_size: {{ vec2_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::viewport_to_ndc(screen, viewport_pos, viewport_size, false)
+    }
 }
 
 {% for api in ["vulkan", "directx"] %}
@@ -120,6 +227,8 @@ pub mod {{ api }} {
 
     use crate::{
         {{ mat4_t }},
+        {{ vec2_t }},
+        {{ vec3_t }},
         {{ cam }}::camera_impl,
     };
 
@@ -211,6 +320,111 @@ pub mod {{ api }} {
     #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
     pub fn frustum(left: {{ scalar_t }}, right: {{ scalar_t }}, bottom: {{ scalar_t }}, top: {{ scalar_t }}, near: {{ scalar_t }}, far: {{ scalar_t }}) -> {{ mat4_t }} {
         camera_impl::frustum::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(left, right, bottom, top, near, far)
+    }
+    /// Analytical inverse of [`perspective`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn perspective_inverse(
+        vertical_fov: {{ scalar_t }},
+        aspect_ratio: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        camera_impl::perspective_inverse::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(
+            vertical_fov, aspect_ratio, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_perspective(
+        vertical_fov: {{ scalar_t }},
+        aspect_ratio: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+        ndc: {{ vec3_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::unproject_perspective::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(
+            vertical_fov, aspect_ratio, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`orthographic`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn orthographic_inverse(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        camera_impl::orthographic_inverse::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(
+            left, right, bottom, top, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space using orthographic projection.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_orthographic(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+        ndc: {{ vec3_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::unproject_orthographic::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(
+            left, right, bottom, top, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`frustum`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn frustum_inverse(
+        left: {{ scalar_t }},
+        right: {{ scalar_t }},
+        bottom: {{ scalar_t }},
+        top: {{ scalar_t }},
+        near: {{ scalar_t }},
+        far: {{ scalar_t }},
+    ) -> {{ mat4_t }} {
+        let proj = camera_impl::frustum::<{{ is_rh }}, {{ is_zo }}, {{ yflip }}>(
+            left, right, bottom, top, near, far,
+        );
+        proj.inverse()
+    }
+
+    /// Convert an NDC point to viewport (pixel) coordinates.
+    #[inline]
+    #[must_use]
+    pub fn ndc_to_viewport(
+        ndc: {{ vec3_t }},
+        viewport_pos: {{ vec2_t }},
+        viewport_size: {{ vec2_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::ndc_to_viewport(ndc, viewport_pos, viewport_size, {{ yflip }})
+    }
+
+    /// Convert viewport (pixel) coordinates back to NDC.
+    #[inline]
+    #[must_use]
+    pub fn viewport_to_ndc(
+        screen: {{ vec3_t }},
+        viewport_pos: {{ vec2_t }},
+        viewport_size: {{ vec2_t }},
+    ) -> {{ vec3_t }} {
+        camera_impl::viewport_to_ndc(screen, viewport_pos, viewport_size, {{ yflip }})
     }
 }
 {% endfor %}

@@ -16,7 +16,7 @@ pub mod opengl {
     //!
     //! Expects a right-handed Y-up view space input.
 
-    use crate::{DMat4, dcamera::camera_impl};
+    use crate::{DMat4, DVec2, DVec3, dcamera::camera_impl};
 
     /// Creates a perspective projection matrix for use with OpenGL.
     ///
@@ -81,6 +81,130 @@ pub mod opengl {
     pub fn frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> DMat4 {
         camera_impl::frustum::<true, false, false>(left, right, bottom, top, near, far)
     }
+
+
+
+
+
+
+/// Analytical inverse of [`perspective`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space
+    /// using the same FOV, aspect, near, and far parameters.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn perspective_inverse(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::perspective_inverse::<true, false, false>(
+            vertical_fov, aspect_ratio, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space.
+    ///
+    /// Computes the view-space point directly without building the full inverse matrix.
+    /// This is the inverse of the perspective projection transform.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_perspective(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_perspective::<true, false, false>(
+            vertical_fov, aspect_ratio, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`orthographic`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn orthographic_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::orthographic_inverse::<true, false, false>(
+            left, right, bottom, top, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space using orthographic projection.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_orthographic(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_orthographic::<true, false, false>(
+            left, right, bottom, top, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`frustum`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn frustum_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        let proj = camera_impl::frustum::<true, false, false>(
+            left, right, bottom, top, near, far,
+        );
+        proj.inverse()
+    }
+
+    /// Convert an NDC point to viewport (pixel) coordinates.
+    ///
+    /// The viewport origin is top-left, Y-down. The NDC Y convention
+    /// matches this API sub-module (Y-up for OpenGL/DirectX, Y-down for Vulkan).
+    #[inline]
+    #[must_use]
+    pub fn ndc_to_viewport(
+        ndc: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::ndc_to_viewport(ndc, viewport_pos, viewport_size, false)
+    }
+
+    /// Convert viewport (pixel) coordinates back to NDC.
+    ///
+    /// Inverse of [`ndc_to_viewport`].
+    #[inline]
+    #[must_use]
+    pub fn viewport_to_ndc(
+        screen: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::viewport_to_ndc(screen, viewport_pos, viewport_size, false)
+    }
 }
 
 pub mod vulkan {
@@ -90,7 +214,7 @@ pub mod vulkan {
     //!
     //! Includes standard, infinite-far, and reverse-depth variants.
 
-    use crate::{DMat4, dcamera::camera_impl};
+    use crate::{DMat4, DVec2, DVec3, dcamera::camera_impl};
 
     /// Creates a perspective projection matrix for use with Vulkan.
     ///
@@ -188,6 +312,130 @@ pub mod vulkan {
     pub fn frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> DMat4 {
         camera_impl::frustum::<true, true, true>(left, right, bottom, top, near, far)
     }
+
+
+
+
+
+
+/// Analytical inverse of [`perspective`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space
+    /// using the same FOV, aspect, near, and far parameters.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn perspective_inverse(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::perspective_inverse::<true, true, true>(
+            vertical_fov, aspect_ratio, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space.
+    ///
+    /// Computes the view-space point directly without building the full inverse matrix.
+    /// This is the inverse of the perspective projection transform.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_perspective(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_perspective::<true, true, true>(
+            vertical_fov, aspect_ratio, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`orthographic`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn orthographic_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::orthographic_inverse::<true, true, true>(
+            left, right, bottom, top, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space using orthographic projection.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_orthographic(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_orthographic::<true, true, true>(
+            left, right, bottom, top, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`frustum`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn frustum_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        let proj = camera_impl::frustum::<true, true, true>(
+            left, right, bottom, top, near, far,
+        );
+        proj.inverse()
+    }
+
+    /// Convert an NDC point to viewport (pixel) coordinates.
+    ///
+    /// The viewport origin is top-left, Y-down. The NDC Y convention
+    /// matches this API sub-module (Y-up for OpenGL/DirectX, Y-down for Vulkan).
+    #[inline]
+    #[must_use]
+    pub fn ndc_to_viewport(
+        ndc: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::ndc_to_viewport(ndc, viewport_pos, viewport_size, true)
+    }
+
+    /// Convert viewport (pixel) coordinates back to NDC.
+    ///
+    /// Inverse of [`ndc_to_viewport`].
+    #[inline]
+    #[must_use]
+    pub fn viewport_to_ndc(
+        screen: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::viewport_to_ndc(screen, viewport_pos, viewport_size, true)
+    }
 }
 
 #[doc(alias = "webgpu")]
@@ -198,7 +446,7 @@ pub mod directx {
     //!
     //! Includes standard, infinite-far, and reverse-depth variants.
 
-    use crate::{DMat4, dcamera::camera_impl};
+    use crate::{DMat4, DVec2, DVec3, dcamera::camera_impl};
 
     /// Creates a perspective projection matrix for use with DirectX and WebGPU.
     ///
@@ -295,5 +543,129 @@ pub mod directx {
     #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
     pub fn frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> DMat4 {
         camera_impl::frustum::<true, true, false>(left, right, bottom, top, near, far)
+    }
+
+
+
+
+
+
+/// Analytical inverse of [`perspective`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space
+    /// using the same FOV, aspect, near, and far parameters.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn perspective_inverse(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::perspective_inverse::<true, true, false>(
+            vertical_fov, aspect_ratio, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space.
+    ///
+    /// Computes the view-space point directly without building the full inverse matrix.
+    /// This is the inverse of the perspective projection transform.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_perspective(
+        vertical_fov: f64,
+        aspect_ratio: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_perspective::<true, true, false>(
+            vertical_fov, aspect_ratio, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`orthographic`].
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn orthographic_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        camera_impl::orthographic_inverse::<true, true, false>(
+            left, right, bottom, top, near, far,
+        )
+    }
+
+    /// Unproject an NDC point back to view space using orthographic projection.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn unproject_orthographic(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+        ndc: DVec3,
+    ) -> DVec3 {
+        camera_impl::unproject_orthographic::<true, true, false>(
+            left, right, bottom, top, near, far, ndc,
+        )
+    }
+
+    /// Analytical inverse of [`frustum`].
+    ///
+    /// Returns the matrix that maps NDC coordinates back to view space.
+    #[inline]
+    #[must_use]
+    #[cfg_attr(any(debug_assertions, feature = "glam-assert"), track_caller)]
+    pub fn frustum_inverse(
+        left: f64,
+        right: f64,
+        bottom: f64,
+        top: f64,
+        near: f64,
+        far: f64,
+    ) -> DMat4 {
+        let proj = camera_impl::frustum::<true, true, false>(
+            left, right, bottom, top, near, far,
+        );
+        proj.inverse()
+    }
+
+    /// Convert an NDC point to viewport (pixel) coordinates.
+    ///
+    /// The viewport origin is top-left, Y-down. The NDC Y convention
+    /// matches this API sub-module (Y-up for OpenGL/DirectX, Y-down for Vulkan).
+    #[inline]
+    #[must_use]
+    pub fn ndc_to_viewport(
+        ndc: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::ndc_to_viewport(ndc, viewport_pos, viewport_size, false)
+    }
+
+    /// Convert viewport (pixel) coordinates back to NDC.
+    ///
+    /// Inverse of [`ndc_to_viewport`].
+    #[inline]
+    #[must_use]
+    pub fn viewport_to_ndc(
+        screen: DVec3,
+        viewport_pos: DVec2,
+        viewport_size: DVec2,
+    ) -> DVec3 {
+        camera_impl::viewport_to_ndc(screen, viewport_pos, viewport_size, false)
     }
 }

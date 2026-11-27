@@ -1024,6 +1024,327 @@ mod camera {
             assert_approx_eq!(rot * Vec3A::X, Vec3A::new(0.0, 1.0, 0.0));
         });
     }
+
+    mod proj_inverse {
+        use glam::{Mat4, Vec2, Vec3, Vec4};
+        use glam::camera::lh::proj as lh_proj;
+        use glam::camera::rh::proj as rh_proj;
+
+        const EPS: f32 = 1e-5;
+
+        fn project_persp(proj: &Mat4, v: Vec3) -> Vec3 {
+            let clip = *proj * v.extend(1.0);
+            Vec3::new(clip.x / clip.w, clip.y / clip.w, clip.z / clip.w)
+        }
+
+        fn project_ortho(proj: &Mat4, v: Vec3) -> Vec3 {
+            let clip = *proj * v.extend(1.0);
+            Vec3::new(clip.x, clip.y, clip.z)
+        }
+
+        glam_test!(test_perspective_roundtrip_lh_opengl, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = lh_proj::opengl::perspective(fov, aspect, near, far);
+            for &z in &[0.5, 2.0, 10.0, 50.0, 99.0] {
+                for &(x, y) in &[(0.0, 0.0), (1.0, 2.0), (-3.0, 1.5)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_persp(&proj, v);
+                    let back = lh_proj::opengl::unproject_perspective(fov, aspect, near, far, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_perspective_roundtrip_lh_vulkan, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = lh_proj::vulkan::perspective(fov, aspect, near, far);
+            for &z in &[0.5, 2.0, 10.0, 50.0, 99.0] {
+                for &(x, y) in &[(0.0, 0.0), (1.0, 2.0), (-3.0, 1.5)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_persp(&proj, v);
+                    let back = lh_proj::vulkan::unproject_perspective(fov, aspect, near, far, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_perspective_roundtrip_rh_opengl, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = rh_proj::opengl::perspective(fov, aspect, near, far);
+            for &z in &[-0.5, -2.0, -10.0, -50.0, -99.0] {
+                for &(x, y) in &[(0.0, 0.0), (1.0, 2.0), (-3.0, 1.5)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_persp(&proj, v);
+                    let back = rh_proj::opengl::unproject_perspective(fov, aspect, near, far, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_perspective_roundtrip_rh_vulkan, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = rh_proj::vulkan::perspective(fov, aspect, near, far);
+            for &z in &[-0.5, -2.0, -10.0, -50.0, -99.0] {
+                for &(x, y) in &[(0.0, 0.0), (1.0, 2.0), (-3.0, 1.5)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_persp(&proj, v);
+                    let back = rh_proj::vulkan::unproject_perspective(fov, aspect, near, far, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_orthographic_roundtrip_lh_opengl, {
+            let (l, r, b, t, n, f) = (-10.0, 10.0, -5.0, 5.0, 1.0, 50.0);
+            let proj = lh_proj::opengl::orthographic(l, r, b, t, n, f);
+            for &z in &[1.0, 5.0, 25.0, 49.0] {
+                for &(x, y) in &[(0.0, 0.0), (-9.0, 4.0), (5.0, -3.0)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_ortho(&proj, v);
+                    let back = lh_proj::opengl::unproject_orthographic(l, r, b, t, n, f, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_orthographic_roundtrip_rh_vulkan, {
+            let (l, r, b, t, n, f) = (-10.0, 10.0, -5.0, 5.0, 1.0, 50.0);
+            let proj = rh_proj::vulkan::orthographic(l, r, b, t, n, f);
+            for &z in &[-1.0, -5.0, -25.0, -49.0] {
+                for &(x, y) in &[(0.0, 0.0), (-9.0, 4.0), (5.0, -3.0)] {
+                    let v = Vec3::new(x, y, z);
+                    let ndc = project_ortho(&proj, v);
+                    let back = rh_proj::vulkan::unproject_orthographic(l, r, b, t, n, f, ndc);
+                    assert_approx_eq!(back, v, EPS);
+                }
+            }
+        });
+
+        glam_test!(test_perspective_inverse_matrix_lh_opengl, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = lh_proj::opengl::perspective(fov, aspect, near, far);
+            let inv = lh_proj::opengl::perspective_inverse(fov, aspect, near, far);
+            for &z in &[0.5, 2.0, 50.0] {
+                let v = Vec3::new(1.0, 2.0, z);
+                let clip = proj * v.extend(1.0);
+                let ndc = clip / clip.w;
+                let back_h = inv * ndc;
+                let back = back_h / back_h.w;
+                assert_approx_eq!(back.truncate(), v, EPS);
+            }
+        });
+
+        glam_test!(test_orthographic_inverse_matrix_lh_opengl, {
+            let (l, r, b, t, n, f) = (-10.0, 10.0, -5.0, 5.0, 1.0, 50.0);
+            let proj = lh_proj::opengl::orthographic(l, r, b, t, n, f);
+            let inv = lh_proj::opengl::orthographic_inverse(l, r, b, t, n, f);
+            let m = proj * inv;
+            assert_approx_eq!(m, Mat4::IDENTITY, EPS);
+        });
+
+        glam_test!(test_cross_projection_near_plane_lh_opengl, {
+            let fov = std::f32::consts::FRAC_PI_2;
+            let aspect = 2.0;
+            let near = 1.0;
+            let far = 10.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::opengl::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::opengl::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            for &(x, y) in &[(0.0, 0.0), (0.5, 0.3), (-0.8, -0.4)] {
+                let v = Vec3::new(x, y, near);
+                let ndc_p = project_persp(&persp, v);
+                let ndc_o = project_ortho(&ortho, v);
+                assert_approx_eq!(ndc_p.x, ndc_o.x, EPS);
+                assert_approx_eq!(ndc_p.y, ndc_o.y, EPS);
+                assert_approx_eq!(ndc_p.z, -1.0, EPS);
+                assert_approx_eq!(ndc_o.z, -1.0, EPS);
+            }
+        });
+
+        glam_test!(test_cross_projection_near_plane_lh_vulkan, {
+            let fov = std::f32::consts::FRAC_PI_2;
+            let aspect = 2.0;
+            let near = 1.0;
+            let far = 10.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::vulkan::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::vulkan::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            for &(x, y) in &[(0.0, 0.0), (0.5, 0.3), (-0.8, -0.4)] {
+                let v = Vec3::new(x, y, near);
+                let ndc_p = project_persp(&persp, v);
+                let ndc_o = project_ortho(&ortho, v);
+                assert_approx_eq!(ndc_p.x, ndc_o.x, EPS);
+                assert_approx_eq!(ndc_p.y, ndc_o.y, EPS);
+                assert_approx_eq!(ndc_p.z, 0.0, EPS);
+                assert_approx_eq!(ndc_o.z, 0.0, EPS);
+            }
+        });
+
+        glam_test!(test_ndc_viewport_roundtrip_opengl, {
+            let vp_pos = Vec2::new(100.0, 50.0);
+            let vp_size = Vec2::new(800.0, 600.0);
+            for &(x, y) in &[(-1.0, -1.0), (0.0, 0.0), (1.0, 1.0), (0.5, -0.3)] {
+                let ndc = Vec3::new(x, y, 0.5);
+                let screen = lh_proj::opengl::ndc_to_viewport(ndc, vp_pos, vp_size);
+                let back = lh_proj::opengl::viewport_to_ndc(screen, vp_pos, vp_size);
+                assert_approx_eq!(back, ndc, EPS);
+            }
+        });
+
+        glam_test!(test_ndc_viewport_roundtrip_vulkan, {
+            let vp_pos = Vec2::new(100.0, 50.0);
+            let vp_size = Vec2::new(800.0, 600.0);
+            for &(x, y) in &[(-1.0, -1.0), (0.0, 0.0), (1.0, 1.0), (0.5, -0.3)] {
+                let ndc = Vec3::new(x, y, 0.5);
+                let screen = lh_proj::vulkan::ndc_to_viewport(ndc, vp_pos, vp_size);
+                let back = lh_proj::vulkan::viewport_to_ndc(screen, vp_pos, vp_size);
+                assert_approx_eq!(back, ndc, EPS);
+            }
+        });
+
+        glam_test!(test_ndc_viewport_corners_opengl, {
+            let vp_pos = Vec2::new(0.0, 0.0);
+            let vp_size = Vec2::new(800.0, 600.0);
+            let screen = lh_proj::opengl::ndc_to_viewport(Vec3::new(-1.0, -1.0, 0.0), vp_pos, vp_size);
+            assert_approx_eq!(screen.x, 0.0, EPS);
+            assert_approx_eq!(screen.y, 600.0, EPS);
+            let screen = lh_proj::opengl::ndc_to_viewport(Vec3::new(1.0, 1.0, 0.0), vp_pos, vp_size);
+            assert_approx_eq!(screen.x, 800.0, EPS);
+            assert_approx_eq!(screen.y, 0.0, EPS);
+        });
+
+        glam_test!(test_ndc_viewport_corners_vulkan, {
+            let vp_pos = Vec2::new(0.0, 0.0);
+            let vp_size = Vec2::new(800.0, 600.0);
+            let screen = lh_proj::vulkan::ndc_to_viewport(Vec3::new(-1.0, -1.0, 0.0), vp_pos, vp_size);
+            assert_approx_eq!(screen.x, 0.0, EPS);
+            assert_approx_eq!(screen.y, 0.0, EPS);
+            let screen = lh_proj::vulkan::ndc_to_viewport(Vec3::new(1.0, 1.0, 0.0), vp_pos, vp_size);
+            assert_approx_eq!(screen.x, 800.0, EPS);
+            assert_approx_eq!(screen.y, 600.0, EPS);
+        });
+
+        glam_test!(test_frustum_inverse_lh_opengl, {
+            let (l, r, b, t, n, f) = (-2.0, 3.0, -1.0, 4.0, 1.0, 10.0);
+            let proj = lh_proj::opengl::frustum(l, r, b, t, n, f);
+            let inv = lh_proj::opengl::frustum_inverse(l, r, b, t, n, f);
+            for &(x, y, z) in &[(0.0, 0.0, 1.0), (2.0, 3.0, 5.0), (-1.0, -0.5, 9.0)] {
+                let v = Vec3::new(x, y, z);
+                let clip = proj * v.extend(1.0);
+                let ndc = clip / clip.w;
+                let back_h = inv * ndc;
+                let back = back_h / back_h.w;
+                assert_approx_eq!(back.truncate(), v, EPS);
+            }
+        });
+
+        glam_test!(test_y_direction_persp_ortho_consistent_lh_opengl, {
+            let fov = std::f32::consts::FRAC_PI_2;
+            let aspect = 2.0;
+            let near = 1.0;
+            let far = 10.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::opengl::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::opengl::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            let v = Vec3::new(0.0, half_h, near);
+            assert!(project_persp(&persp, v).y > 0.0);
+            assert!(project_ortho(&ortho, v).y > 0.0);
+            let v = Vec3::new(0.0, -half_h, near);
+            assert!(project_persp(&persp, v).y < 0.0);
+            assert!(project_ortho(&ortho, v).y < 0.0);
+        });
+
+        glam_test!(test_y_direction_persp_ortho_consistent_lh_vulkan, {
+            let fov = std::f32::consts::FRAC_PI_2;
+            let aspect = 2.0;
+            let near = 1.0;
+            let far = 10.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::vulkan::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::vulkan::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            let v = Vec3::new(0.0, half_h, near);
+            assert!(project_persp(&persp, v).y < 0.0);
+            assert!(project_ortho(&ortho, v).y < 0.0);
+        });
+
+        glam_test!(test_depth_range_persp_ortho_consistent_lh_opengl, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 2.0;
+            let far = 20.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::opengl::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::opengl::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            let v_near = Vec3::new(0.1, 0.2, near);
+            let v_far = Vec3::new(0.1, 0.2, far);
+            assert_approx_eq!(project_persp(&persp, v_near).z, -1.0, EPS);
+            assert_approx_eq!(project_ortho(&ortho, v_near).z, -1.0, EPS);
+            assert_approx_eq!(project_persp(&persp, v_far).z, 1.0, EPS);
+            assert_approx_eq!(project_ortho(&ortho, v_far).z, 1.0, EPS);
+        });
+
+        glam_test!(test_depth_range_persp_ortho_consistent_lh_directx, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 2.0;
+            let far = 20.0;
+            let half_h = near * (0.5 * fov).tan();
+            let half_w = half_h * aspect;
+            let persp = lh_proj::directx::perspective(fov, aspect, near, far);
+            let ortho = lh_proj::directx::orthographic(-half_w, half_w, -half_h, half_h, near, far);
+            let v_near = Vec3::new(0.1, 0.2, near);
+            let v_far = Vec3::new(0.1, 0.2, far);
+            assert_approx_eq!(project_persp(&persp, v_near).z, 0.0, EPS);
+            assert_approx_eq!(project_ortho(&ortho, v_near).z, 0.0, EPS);
+            assert_approx_eq!(project_persp(&persp, v_far).z, 1.0, EPS);
+            assert_approx_eq!(project_ortho(&ortho, v_far).z, 1.0, EPS);
+        });
+
+        glam_test!(test_perspective_inverse_matrix_rh_opengl, {
+            let fov = 1.2;
+            let aspect = 1.6;
+            let near = 0.5;
+            let far = 100.0;
+            let proj = rh_proj::opengl::perspective(fov, aspect, near, far);
+            let inv = rh_proj::opengl::perspective_inverse(fov, aspect, near, far);
+            for &z in &[-0.5, -2.0, -50.0] {
+                let v = Vec3::new(1.0, 2.0, z);
+                let clip = proj * v.extend(1.0);
+                let ndc = clip / clip.w;
+                let back_h = inv * ndc;
+                let back = back_h / back_h.w;
+                assert_approx_eq!(back.truncate(), v, EPS);
+            }
+        });
+
+        glam_test!(test_orthographic_inverse_matrix_rh_opengl, {
+            let (l, r, b, t, n, f) = (-10.0, 10.0, -5.0, 5.0, 1.0, 50.0);
+            let proj = rh_proj::opengl::orthographic(l, r, b, t, n, f);
+            let inv = rh_proj::opengl::orthographic_inverse(l, r, b, t, n, f);
+            let m = proj * inv;
+            assert_approx_eq!(m, Mat4::IDENTITY, EPS);
+        });
+    }
 }
 
 #[cfg(feature = "f64")]
